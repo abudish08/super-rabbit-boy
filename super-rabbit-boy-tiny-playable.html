@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Super Rabbit Boy - Tiny Playable: Jump + Jetpack</title>
+<style>
+  body { margin: 0; background: #1a1a2e; display: flex; justify-content: center; align-items: center; height: 100vh; font-family: Arial, sans-serif; color: white; }
+  canvas { background: #87ceeb; border: 4px solid #333; image-rendering: pixelated; }
+  #info { position: absolute; top: 10px; left: 10px; background: rgba(0,0,0,0.7); padding: 12px; border-radius: 8px; font-size: 14px; }
+</style>
+</head>
+<body>
+<div id="info">
+  <strong>Super Rabbit Boy – First Tiny Piece</strong><br>
+  Arrow keys: Move left/right<br>
+  Space: Jump (hold in air to fly after jetpack)<br>
+  Jump on robots to defeat them<br>
+  Jetpack fuel recharges when you stand on the ground!
+</div>
+<canvas id="game" width="900" height="500"></canvas>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+ctx.imageSmoothingEnabled = false;
+
+// Game state
+let keys = {};
+let player = {
+  x: 80,
+  y: 280,
+  w: 48,
+  h: 56,
+  vx: 0,
+  vy: 0,
+  onGround: false,
+  hasJetpack: false,
+  flyTime: 0,
+  maxFly: 20
+};
+let robots = [
+  { x: 280, y: 368, w: 40, h: 44, defeated: false },
+  { x: 420, y: 368, w: 40, h: 44, defeated: false },
+  { x: 580, y: 368, w: 40, h: 44, defeated: false },
+  { x: 720, y: 288, w: 40, h: 44, defeated: false }
+];
+let jetpack = { x: 480, y: 220, w: 32, h: 32, collected: false };
+let platforms = [
+  { x: 0, y: 412, w: 900, h: 90 },
+  { x: 680, y: 332, w: 140, h: 22 }
+];
+let message = "";
+let defeatedCount = 0;
+let rechargeTimer = 0;
+
+// Input
+window.addEventListener('keydown', e => { keys[e.code] = true; if(e.code === 'Space') e.preventDefault(); });
+window.addEventListener('keyup', e => { keys[e.code] = false; });
+
+const GRAVITY = 0.55;
+const JUMP = -13;
+const SPEED = 4.2;
+const FLY_SPEED = -5.5;
+
+function rectsOverlap(a, b) {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function update() {
+  // Movement
+  if (keys['ArrowLeft']) player.vx = -SPEED;
+  else if (keys['ArrowRight']) player.vx = SPEED;
+  else player.vx *= 0.75;
+
+  // Jump / Fly
+  if (keys['Space']) {
+    if (player.onGround) {
+      player.vy = JUMP;
+      player.onGround = false;
+    } else if (player.hasJetpack && player.flyTime > 0) {
+      player.vy = FLY_SPEED;
+      player.flyTime -= 1/60;
+    }
+  }
+
+  // Gravity
+  player.vy += GRAVITY;
+  if (player.vy > 16) player.vy = 16;
+
+  player.x += player.vx;
+  player.y += player.vy;
+
+  // Bounds
+  if (player.x < 0) player.x = 0;
+  if (player.x + player.w > canvas.width) player.x = canvas.width - player.w;
+
+  // Platforms
+  player.onGround = false;
+  for (let p of platforms) {
+    if (rectsOverlap(player, p) && player.vy >= 0 && player.y + player.h - player.vy <= p.y + 8) {
+      player.y = p.y - player.h;
+      player.vy = 0;
+      player.onGround = true;
+    }
+  }
+
+  // Reset if fall
+  if (player.y > canvas.height + 50) {
+    player.x = 80;
+    player.y = 280;
+    player.vy = 0;
+  }
+
+  // Jetpack collect
+  if (!jetpack.collected && rectsOverlap(player, jetpack)) {
+    jetpack.collected = true;
+    player.hasJetpack = true;
+    player.flyTime = player.maxFly;
+    message = "Jetpack collected! Fuel recharges on the ground.";
+    setTimeout(() => message = "", 2500);
+  }
+
+  // Recharge fly time when on ground
+  if (player.hasJetpack && player.onGround && player.flyTime < player.maxFly) {
+    player.flyTime += 0.15; // recharge rate
+    if (player.flyTime > player.maxFly) player.flyTime = player.maxFly;
+  }
+  if (player.flyTime < 0) player.flyTime = 0;
+
+  // Robots
+  for (let r of robots) {
+    if (r.defeated) continue;
+    if (rectsOverlap(player, r)) {
+      if (player.vy > 0 && player.y + player.h < r.y + r.h * 0.55) {
+        r.defeated = true;
+        player.vy = JUMP * 0.65;
+        defeatedCount++;
+        message = "Robot beaten!";
+        setTimeout(() => message = "", 1200);
+        if (defeatedCount >= robots.length) message = "All robots cleared!";
+      } else {
+        player.x += (player.x < r.x) ? -20 : 20;
+      }
+    }
+  }
+}
+
+function drawPixelRabbit(x, y) {
+  // Body
+  ctx.fillStyle = '#ff77bb';
+  ctx.fillRect(x + 8, y + 12, 32, 36);
+  // Ears
+  ctx.fillStyle = '#ff99cc';
+  ctx.fillRect(x + 10, y - 8, 8, 24);
+  ctx.fillRect(x + 28, y - 8, 8, 24);
+  // Metal tips
+  ctx.fillStyle = '#cccccc';
+  ctx.fillRect(x + 10, y - 8, 8, 6);
+  ctx.fillRect(x + 28, y - 8, 8, 6);
+  // Eyes
+  ctx.fillStyle = '#000';
+  ctx.fillRect(x + 14, y + 20, 6, 6);
+  ctx.fillRect(x + 26, y + 20, 6, 6);
+  // Mouth
+  ctx.fillStyle = '#ff3366';
+  ctx.fillRect(x + 18, y + 30, 10, 4);
+}
+
+function drawPixelRobot(x, y) {
+  ctx.fillStyle = '#888888';
+  ctx.fillRect(x + 4, y + 4, 32, 36);
+  ctx.fillStyle = '#666';
+  ctx.fillRect(x + 8, y, 24, 12); // head
+  ctx.fillStyle = '#ff3333';
+  ctx.fillRect(x + 12, y + 4, 5, 5);
+  ctx.fillRect(x + 22, y + 4, 5, 5);
+  // antenna
+  ctx.fillStyle = '#aaa';
+  ctx.fillRect(x + 18, y - 8, 4, 10);
+}
+
+function draw() {
+  // Sky + clouds
+  ctx.fillStyle = '#87ceeb';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.fillStyle = '#ffffff';
+  ctx.fillRect(120, 40, 90, 28);
+  ctx.fillRect(380, 70, 110, 36);
+  ctx.fillRect(680, 30, 80, 24);
+
+  // Ground
+  ctx.fillStyle = '#3cb371';
+  for (let p of platforms) {
+    ctx.fillRect(p.x, p.y, p.w, p.h);
+    ctx.fillStyle = '#2e8b57';
+    ctx.fillRect(p.x, p.y, p.w, 12);
+    ctx.fillStyle = '#3cb371';
+  }
+
+  // Jetpack
+  if (!jetpack.collected) {
+    ctx.fillStyle = '#ee3333';
+    ctx.fillRect(jetpack.x, jetpack.y, jetpack.w, jetpack.h);
+    ctx.fillStyle = '#ffcc00';
+    ctx.fillRect(jetpack.x + 6, jetpack.y + 22, 20, 8);
+  }
+
+  // Robots
+  for (let r of robots) {
+    if (!r.defeated) drawPixelRobot(r.x, r.y);
+  }
+
+  // Player
+  drawPixelRabbit(player.x, player.y);
+
+  // UI
+  ctx.fillStyle = '#000';
+  ctx.font = '16px Arial';
+  if (player.hasJetpack) {
+    const fuel = Math.max(0, player.flyTime).toFixed(1);
+    ctx.fillText(`Jetpack fuel: ${fuel}s`, 16, 28);
+    // fuel bar
+    ctx.fillStyle = '#333';
+    ctx.fillRect(16, 36, 120, 10);
+    ctx.fillStyle = '#33cc33';
+    ctx.fillRect(16, 36, 120 * (player.flyTime / player.maxFly), 10);
+  }
+  ctx.fillStyle = '#000';
+  ctx.fillText(`Robots left: ${robots.length - defeatedCount}`, 16, 60);
+  if (message) {
+    ctx.fillStyle = '#ffff00';
+    ctx.font = '18px Arial';
+    ctx.fillText(message, canvas.width / 2 - 140, 90);
+  }
+}
+
+function loop() {
+  update();
+  draw();
+  requestAnimationFrame(loop);
+}
+loop();
+</script>
+</body>
+</html>
